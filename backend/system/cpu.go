@@ -1,9 +1,6 @@
 // system/cpu.go
 package system
 
-//go:build linux
-//go:build !darwin
+//go:build linux && !darwin
 
-func GetCPUUsage() float64 {
-    return getCPUUsageLinux()
-}
+// This file is empty - Linux implementation is in cpu_linux.go

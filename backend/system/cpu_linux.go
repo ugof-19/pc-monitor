@@ -6,6 +6,13 @@ import (
     "os"
     "strconv"
     "strings"
+    "sync"
+)
+
+var (
+    prevTotal uint64
+    prevIdle  uint64
+    mu        sync.Mutex
 )
 
 func GetCPUUsage() float64 {
@@ -19,20 +26,37 @@ func GetCPUUsage() float64 {
     if scanner.Scan() {
         line := scanner.Text()
         fields := strings.Fields(line)
-        if len(fields) < 5 {
+        if len(fields) < 8 {
             return 0
         }
 
-        var total uint64
-        for i := 1; i < len(fields); i++ {
+        var total, idle uint64
+        for i := 1; i <= 7; i++ {
             v, _ := strconv.ParseUint(fields[i], 10, 64)
             total += v
         }
+        idle, _ = strconv.ParseUint(fields[4], 10, 64)
 
-        // idle is field[4]
-        idle, _ := strconv.ParseUint(fields[4], 10, 64)
-        // For now return total - idle as percentage (simplified)
-        return float64(total-idle) / float64(total) * 100
+        mu.Lock()
+        defer mu.Unlock()
+
+        if prevTotal == 0 {
+            prevTotal = total
+            prevIdle = idle
+            return 0 // First call, no delta available yet
+        }
+
+        deltaTotal := total - prevTotal
+        deltaIdle := idle - prevIdle
+
+        prevTotal = total
+        prevIdle = idle
+
+        if deltaTotal == 0 {
+            return 0
+        }
+
+        return float64(deltaTotal-deltaIdle) / float64(deltaTotal) * 100
     }
     return 0
 }

@@ -1,0 +1,15 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+
+#define SERVER_HOST "192.168.1.100"
+#define SERVER_PORT 8080
+
+#define REFRESH_INTERVAL 60 // seconds
+
+#define EINK_WIDTH 296
+#define EINK_HEIGHT 128
+
+#endif

@@ -2,15 +2,15 @@
 
 package system
 
-func GetMemoryUsage() float64 {
-    return getMemoryUsageLinux()
-}
-
 import (
     "bufio"
     "os"
     "strconv"
 )
+
+func GetMemoryUsage() float64 {
+    return getMemoryUsageLinux()
+}
 
 func getMemoryUsageLinux() float64 {
     file, err := os.Open("/proc/meminfo")
@@ -52,8 +52,8 @@ func parseMeminfoLine(line string) ([]string, error) {
     parts := make([]string, 0, 2)
     i := 0
     start := 0
-    for i <= len(line) {
-        if i == len(line) || line[i] == ' ' || line[i] == ':' {
+    for i < len(line) {
+        if line[i] == ' ' || line[i] == ':' {
             if start < i {
                 parts = append(parts, line[start:i])
             }

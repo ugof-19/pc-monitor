@@ -1,5 +1,10 @@
-// system/memory_windows.go
+//go:build windows
+
 package system
+
+func GetMemoryUsage() float64 {
+    return getMemoryUsageWindows()
+}
 
 import (
     "os/exec"

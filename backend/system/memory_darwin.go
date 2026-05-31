@@ -1,5 +1,10 @@
-// system/memory_darwin.go
+//go:build darwin
+
 package system
+
+func GetMemoryUsage() float64 {
+    return getMemoryUsageDarwin()
+}
 
 import (
     "os/exec"

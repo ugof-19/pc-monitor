@@ -1,5 +1,10 @@
-// system/memory_linux.go
+//go:build linux
+
 package system
+
+func GetMemoryUsage() float64 {
+    return getMemoryUsageLinux()
+}
 
 import (
     "bufio"

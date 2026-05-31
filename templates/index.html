@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PC Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #1a1a2e; color: #fff; min-height: 100vh; padding: 20px; }
+        h1 { text-align: center; margin-bottom: 30px; font-size: 28px; color: #e94560; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .card { background: #16213e; border-radius: 15px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .card-title { font-size: 18px; font-weight: bold; }
+        .card-value { font-size: 32px; font-weight: bold; }
+        .cpu .card-title { color: #00d4ff; }
+        .memory .card-title { color: #00ff88; }
+        .gpu .card-title { color: #ff6b6b; }
+        .disk .card-title { color: #ffd93d; }
+        .progress-bar { height: 10px; background: #0f3460; border-radius: 5px; overflow: hidden; margin: 15px 0; }
+        .progress-fill { height: 100%; border-radius: 5px; transition: width 0.3s; }
+        .cpu .progress-fill { background: linear-gradient(90deg, #00d4ff, #0099cc); }
+        .memory .progress-fill { background: linear-gradient(90deg, #00ff88, #00cc66); }
+        .gpu .progress-fill { background: linear-gradient(90deg, #ff6b6b, #cc5555); }
+        .disk .progress-fill { background: linear-gradient(90deg, #ffd93d, #ccaa00); }
+        .info { font-size: 13px; color: #888; margin-top: 8px; }
+        canvas { max-height: 120px; }
+        .na-text { color: #666; font-size: 24px; }
+    </style>
+</head>
+<body>
+    <h1>PC Performance Monitor</h1>
+    <div class="grid">
+        <div class="card cpu">
+            <div class="card-header">
+                <span class="card-title">● CPU</span>
+                <span class="card-value" id="cpu-val">--</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="cpu-bar" style="width:0%"></div></div>
+            <canvas id="cpu-chart"></canvas>
+            <div class="info" id="cpu-info">核心数: --</div>
+        </div>
+        <div class="card memory">
+            <div class="card-header">
+                <span class="card-title">● Memory</span>
+                <span class="card-value" id="mem-val">--</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="mem-bar" style="width:0%"></div></div>
+            <canvas id="mem-chart"></canvas>
+            <div class="info" id="mem-info">总量: --</div>
+        </div>
+        <div class="card gpu">
+            <div class="card-header">
+                <span class="card-title">● GPU</span>
+                <span class="card-value na-text" id="gpu-val">检测中</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="gpu-bar" style="width:0%"></div></div>
+            <canvas id="gpu-chart"></canvas>
+            <div class="info" id="gpu-info">加载中...</div>
+        </div>
+        <div class="card disk">
+            <div class="card-header">
+                <span class="card-title">● Disk</span>
+                <span class="card-value" id="disk-val">--</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="disk-bar" style="width:0%"></div></div>
+            <canvas id="disk-chart"></canvas>
+            <div class="info" id="disk-info">总量: --</div>
+        </div>
+    </div>
+
+    <script>
+        const charts = {};
+        const history = { cpu: [], mem: [], gpu: [], disk: [] };
+        const MAX = 30;
+
+        function fmt(bytes) {
+            if (!bytes || bytes === 0) return '-- GB';
+            const gb = bytes / (1024 * 1024 * 1024);
+            if (gb < 1) return (bytes / (1024 * 1024)).toFixed(0) + ' MB';
+            return gb.toFixed(1) + ' GB';
+        }
+
+        function initCharts() {
+            const cfg = {
+                type: 'line',
+                data: { labels: [], datasets: [{ data: [], borderColor: '#00d4ff', borderWidth: 2, fill: true, backgroundColor: 'rgba(0,212,255,0.1)', tension: 0.3, pointRadius: 0 }] },
+                options: { animation: false, responsive: true, maintainAspectRatio: false,
+                    scales: { y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,0.1)' }, ticks: { color: '#666' } }, x: { display: false } },
+                    plugins: { legend: { display: false } } }
+            };
+            charts.cpu = new Chart(document.getElementById('cpu-chart'), cfg);
+            cfg.data.datasets[0].borderColor = '#00ff88';
+            cfg.data.datasets[0].backgroundColor = 'rgba(0,255,136,0.1)';
+            charts.mem = new Chart(document.getElementById('mem-chart'), JSON.parse(JSON.stringify(cfg)));
+            cfg.data.datasets[0].borderColor = '#ff6b6b';
+            cfg.data.datasets[0].backgroundColor = 'rgba(255,107,107,0.1)';
+            charts.gpu = new Chart(document.getElementById('gpu-chart'), JSON.parse(JSON.stringify(cfg)));
+            cfg.data.datasets[0].borderColor = '#ffd93d';
+            cfg.data.datasets[0].backgroundColor = 'rgba(255,217,61,0.1)';
+            charts.disk = new Chart(document.getElementById('disk-chart'), cfg);
+        }
+
+        function updateChart(name, data) {
+            history[name] = data;
+            charts[name].data.labels = data.map((_, i) => i);
+            charts[name].data.datasets[0].data = data;
+            charts[name].update('none');
+        }
+
+        async function update() {
+            try {
+                const r = await fetch('/data').then(res => res.json());
+
+                // CPU
+                const cpuPct = r.cpu.percent;
+                document.getElementById('cpu-val').textContent = cpuPct.toFixed(1) + '%';
+                document.getElementById('cpu-bar').style.width = cpuPct + '%';
+                document.getElementById('cpu-info').textContent = '核心数: ' + r.cpu.cores;
+                updateChart('cpu', [...history.cpu, cpuPct].slice(-MAX));
+
+                // Memory
+                const memPct = r.memory.percent;
+                document.getElementById('mem-val').textContent = memPct.toFixed(1) + '%';
+                document.getElementById('mem-bar').style.width = memPct + '%';
+                document.getElementById('mem-info').textContent = fmt(r.memory.used) + ' / ' + fmt(r.memory.total);
+                updateChart('mem', [...history.mem, memPct].slice(-MAX));
+
+                // GPU
+                const gpuVal = document.getElementById('gpu-val');
+                const gpuBar = document.getElementById('gpu-bar');
+                if (r.gpu.available) {
+                    const gpuPct = r.gpu.percent;
+                    gpuVal.textContent = gpuPct + '%';
+                    gpuVal.className = 'card-value';
+                    gpuBar.style.width = gpuPct + '%';
+                    document.getElementById('gpu-info').textContent = fmt(r.gpu.memory_used) + ' / ' + fmt(r.gpu.memory_total) + ' | ' + r.gpu.temperature + '°C';
+                    updateChart('gpu', [...history.gpu, gpuPct].slice(-MAX));
+                } else {
+                    gpuVal.textContent = 'N/A';
+                    gpuVal.className = 'card-value na-text';
+                    gpuBar.style.width = '0%';
+                    document.getElementById('gpu-info').textContent = 'GPU 不可用';
+                }
+
+                // Disk
+                const diskPct = r.disk.percent;
+                document.getElementById('disk-val').textContent = diskPct.toFixed(1) + '%';
+                document.getElementById('disk-bar').style.width = diskPct + '%';
+                document.getElementById('disk-info').textContent = fmt(r.disk.used) + ' / ' + fmt(r.disk.total);
+                updateChart('disk', [...history.disk, diskPct].slice(-MAX));
+
+            } catch (e) {
+                console.error('Update error:', e);
+            }
+        }
+
+        initCharts();
+        setInterval(update, 1000);
+        update();
+    </script>
+</body>
+</html>
